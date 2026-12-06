@@ -1,0 +1,24 @@
+# Installs LayerProof for the current user (no admin rights needed).
+# Copies the program to %LOCALAPPDATA%\Programs\LayerProof and adds Start menu and desktop shortcuts.
+$ErrorActionPreference = 'Stop'
+$src = Join-Path $PSScriptRoot 'LayerProof'
+if (-not (Test-Path (Join-Path $src 'LayerProof.exe'))) { throw "LayerProof.exe not found next to install.ps1" }
+$dst = Join-Path $env:LOCALAPPDATA 'Programs\LayerProof'
+Get-Process LayerProof, layerproof-cli -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 500
+if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
+Copy-Item -Recurse $src $dst
+$exe = Join-Path $dst 'LayerProof.exe'
+$ws = New-Object -ComObject WScript.Shell
+foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
+    $lnk = $ws.CreateShortcut((Join-Path $dir 'LayerProof.lnk'))
+    $lnk.TargetPath = $exe
+    $lnk.WorkingDirectory = $dst
+    $lnk.Description = 'LayerProof - check a 3D print before you print it'
+    $lnk.IconLocation = "$exe,0"
+    $lnk.Save()
+}
+Write-Host "LayerProof installed to $dst"
+Write-Host "Slicer post-processing line (Bambu Studio / OrcaSlicer: Others > Post-processing scripts):"
+Write-Host "`"$exe`" post --open;"
+Write-Host "Command line: $(Join-Path $dst 'layerproof-cli.exe') --help"
