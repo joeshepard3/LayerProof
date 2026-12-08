@@ -113,6 +113,8 @@ class ThermalResult:
     layer_bond: list         # per layer: float32 bond fraction
     layer_overhang: list     # per layer: bool, cell had no material below
     stats: list              # per-layer dict of summary numbers
+    layer_float: list = None   # per layer: bool, part cell printing in mid-air (nothing within one cell below)
+    layer_feat: list = None    # per layer: uint8 feature id of the first road on each cell
 
 
 # How well two different materials fuse when one is printed on the other, 0..1.
@@ -178,6 +180,14 @@ def simulate(pg, seg_t0, seg_dt, mat, printer, ts: ThermalSettings, rate_scale=1
     support_like = np.zeros(len(FEATURE_ID) + 1, bool)
     for nme in ("Support", "Support interface", "Prime tower"):
         support_like[FEATURE_ID[nme]] = True
+    support_feat = np.zeros(len(FEATURE_ID) + 1, bool)
+    for nme in ("Support", "Support interface"):
+        support_feat[FEATURE_ID[nme]] = True
+    # Features that must not print in mid-air. Bridges are meant to; infill and
+    # internal solid sit inside the part over sparse infill, so they are left out.
+    must_rest = np.zeros(len(FEATURE_ID) + 1, bool)
+    for nme in ("Outer wall", "Inner wall", "Overhang wall", "Bottom surface", "Top surface", "Gap infill"):
+        must_rest[FEATURE_ID[nme]] = True
     bond_cache = {}
 
     def bond_model(nt, ot):
@@ -227,6 +237,7 @@ def simulate(pg, seg_t0, seg_dt, mat, printer, ts: ThermalSettings, rate_scale=1
     bounds = np.searchsorted(slayer[order], np.arange(nl + 1))
 
     res_cells, res_ti, res_til, res_bond, res_over, stats = [], [], [], [], [], []
+    res_float, res_feat = [], []
     grid_tmp = np.zeros(ncell, np.float32)
 
     for li in range(nl):
@@ -234,7 +245,7 @@ def simulate(pg, seg_t0, seg_dt, mat, printer, ts: ThermalSettings, rate_scale=1
         zl = pg.layer_z[li]
         dz_mm = max(pg.layer_h[li], 0.05)
         if len(sel) == 0:
-            for lst in (res_cells, res_ti, res_til, res_bond, res_over):
+            for lst in (res_cells, res_ti, res_til, res_bond, res_over, res_float, res_feat):
                 lst.append(np.zeros(0, np.float32))
             stats.append(dict(layer=li, z=zl, n=0))
             continue
@@ -264,6 +275,29 @@ def simulate(pg, seg_t0, seg_dt, mat, printer, ts: ThermalSettings, rate_scale=1
         side = (1.0 - nfrac) * W.side_area_gain * dz_mm / W.road_width_mm   # thin walls lose heat sideways
         air = ts.chamber_c + (ts.bed_c - ts.chamber_c) * W.bed_air_gain * np.exp(-zl / W.bed_air_decay_mm)
 
+        # --- support check (read only; the heat model below is unchanged) -----
+        # A cell rests on something when the layer just below (or a support top
+        # within support_gap_mm) has material in it or in any of its 8 neighbours, which
+        # allows overhangs up to about one cell (0.6 mm) per layer.
+        floating = np.zeros(len(cells), bool)
+        n_need = 0
+        if li > 0:
+            near = filled & (zt >= zl - 1.5 * dz_mm - 1e-3)
+            sup_top = filled & support_like[cfeat] & (zt >= zl - dz_mm - W.support_gap_mm - 1e-3)
+            rest = must_rest[nft]
+            for k_, base in enumerate((near | sup_top, near & ~support_feat[cfeat])):
+                gb = base.reshape(ny, nx)
+                dil = gb.copy()
+                dil[1:, :] |= gb[:-1, :]; dil[:-1, :] |= gb[1:, :]
+                dil[:, 1:] |= gb[:, :-1]; dil[:, :-1] |= gb[:, 1:]
+                dil[1:, 1:] |= gb[:-1, :-1]; dil[:-1, :-1] |= gb[1:, 1:]   # diagonals: corner steps
+                dil[1:, :-1] |= gb[:-1, 1:]; dil[:-1, 1:] |= gb[1:, :-1]
+                fl = rest & ~dil.reshape(-1)[cells]
+                if k_ == 0:
+                    floating = fl
+                else:
+                    n_need = int(fl.sum())      # would float if the supports were taken away
+        float_plate = floating & ~filled[cells]  # nothing anywhere below: support can stand on the plate
         sup = filled[cells]
         c_sup = cells[sup]
         t_il = np.full(len(cells), np.nan, np.float32)
@@ -346,6 +380,8 @@ def simulate(pg, seg_t0, seg_dt, mat, printer, ts: ThermalSettings, rate_scale=1
         res_til.append(t_il)
         res_bond.append(bond)
         res_over.append(over)
+        res_float.append(floating)
+        res_feat.append(nft.astype(np.uint8))
         v = ti[~np.isnan(ti)]
         tv = t_il[~np.isnan(t_il)]
         bv = bond[~np.isnan(ti)]
@@ -353,7 +389,16 @@ def simulate(pg, seg_t0, seg_dt, mat, printer, ts: ThermalSettings, rate_scale=1
                    area_mm2=float(len(cells) * cell * cell),
                    overhang_frac=float(over.mean()) if li > 0 else 0.0,
                    fan=float(fan_l[li]), aux=float(aux_l[li]), mixed_weak=mixed_weak,
-                   tools=int(len(np.unique(ntl))))
+                   tools=int(len(np.unique(ntl))),
+                   float_mm2=float(floating.sum() * cell * cell),
+                   float_plate_mm2=float(float_plate.sum() * cell * cell),
+                   need_support_mm2=float(n_need * cell * cell),
+                   bridge_mm2=float(np.sum(nft == FEATURE_ID["Bridge"]) * cell * cell),
+                   support_mm2=float(np.sum(support_feat[nft]) * cell * cell))
+        if floating.any():
+            fc = cells[floating]
+            st_.update(float_x=float(gx0 + (np.mean(fc % nx) + 0.5) * cell),
+                       float_y=float(gy0 + (np.mean(fc // nx) + 0.5) * cell))
         if len(v):
             st_.update(ti_med=float(np.median(v)), ti_p05=float(np.percentile(v, 5)),
                        ti_p95=float(np.percentile(v, 95)),
@@ -363,4 +408,5 @@ def simulate(pg, seg_t0, seg_dt, mat, printer, ts: ThermalSettings, rate_scale=1
                        bond_mean=float(np.mean(bv)), bond_p05=float(np.percentile(bv, 5)))
         stats.append(st_)
 
-    return ThermalResult(gx0, gy0, cell, nx, ny, res_cells, res_ti, res_til, res_bond, res_over, stats)
+    return ThermalResult(gx0, gy0, cell, nx, ny, res_cells, res_ti, res_til, res_bond, res_over, stats,
+                         res_float, res_feat)

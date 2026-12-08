@@ -48,7 +48,14 @@ class Weights:
     cold_layer_frac: float = 0.25     # POLICY   layer flagged when this share of cells is cold
     cold_high_bond: float = 0.70      # POLICY   High severity when mean bond below this
     weak_note_bond: float = 0.85      # POLICY   "weakest layer" note below this
-    overhang_frac: float = 0.15       # POLICY   unsupported-area finding
+    overhang_frac: float = 0.15       # POLICY   large-bridge finding: share of a layer printed as bridge
+    bed_zone_layers: int = 3          # POLICY   first layers sit on the heated bed; weak-bond notes skip them
+                                      #          unless the bond is below cold_high_bond
+    support_gap_mm: float = 0.6       # INFERRED support top Z distance a part layer may sit above support
+    float_mm2: float = 2.0            # POLICY   a layer counts as printing in mid-air above this area
+    float_high_mm2: float = 25.0      # POLICY   ...High severity when one layer floats this much
+    float_merge_layers: int = 3       # POLICY   mid-air layers this close together form one finding
+    support_heavy_frac: float = 0.15  # POLICY   "heavy supports" note when support is this share of grams
     flow_margin: float = 1.05         # POLICY   flow finding when p99 flow exceeds limit x this
     tall_ratio: float = 6.0           # INFERRED height / base width for the stability finding
     min_cells: int = 5                # POLICY   ignore layers with fewer covered cells

@@ -1,4 +1,4 @@
-LayerProof 0.4.0 for Windows (64-bit)
+LayerProof 0.4.1 for Windows (64-bit)
 Check a 3D print before you print it. Everything runs on your computer; nothing is uploaded.
 Free and open source (GNU GPL v3, see LICENSE.txt). No accounts, no ads, no telemetry.
 

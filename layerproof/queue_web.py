@@ -41,6 +41,30 @@ def reset_link(cfg: pr.PrinterConfig):
         old.close()
 
 
+_TEMP = re.compile(r"^(\.\d+\.\d+)\.(gcode|gco|g)$", re.I)
+
+
+def _readable(name: str) -> str:
+    """Jobs queued before 0.4.1 kept the slicer's temp name (.8288.6.gcode). Show the
+    name from that check's card in LayerProof Reports instead, if it is still there."""
+    m = _TEMP.match(name or "")
+    if not m:
+        return name
+    try:
+        with open(os.path.join(os.path.expanduser("~"), "LayerProof Reports", m.group(1) + ".layerproof.json"),
+                  encoding="utf-8") as fh:
+            c = json.load(fh)
+    except (OSError, ValueError):
+        return name
+    if c.get("name") and not _TEMP.match(c["name"]):
+        return c["name"]
+    secs = int(round((c.get("time_s") or 0) / 60))
+    t = f"{secs // 60} h {secs % 60:02d} m" if secs >= 60 else f"{secs} min"
+    bits = [str(c.get("printer", "")).replace("Bambu Lab ", ""), str(c.get("material", "")),
+            f"{c.get('grams') or 0:.0f} g", t]
+    return " ".join(x for x in bits if x) or name
+
+
 def handle_get(path: str):
     """Returns (code, body, ctype) or None if the path is not ours."""
     if path == "/queue":
@@ -49,6 +73,8 @@ def handle_get(path: str):
         snap = get_queue().snapshot()
         cfg = pr.PrinterConfig.load()
         snap["printer_name"] = cfg.name or ("Simulated printer" if cfg.mode == "sim" else "Printer")
+        for j in snap.get("jobs", []):
+            j["name"] = _readable(j.get("name", ""))
         return 200, json.dumps(snap, default=str), "application/json"
     if path == "/api/printer":
         return 200, json.dumps(pr.PrinterConfig.load().public()), "application/json"
@@ -175,7 +201,11 @@ button:disabled{opacity:.45;cursor:default}.sm{padding:3px 8px;font-size:13px}
 .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:10px}
 .stat div b{display:block;font-size:20px}.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:var(--good)}
 table{width:100%;border-collapse:collapse}td{padding:9px 6px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
-td.ctl{white-space:nowrap;text-align:right}.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;cursor:pointer;display:block}
+.job{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:4px 10px;padding:11px 2px;border-bottom:1px solid var(--line);align-items:start}
+.job:last-child{border-bottom:0}.job .n{color:var(--text2);font-size:13px;padding-top:2px}.job .nm{font-weight:600;word-break:break-word}
+.job .ctl{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media(max-width:640px){.job{grid-template-columns:22px minmax(0,1fr)}.job .ctl{grid-column:2;justify-content:flex-start}}
+.top{flex-wrap:wrap}.nav{white-space:nowrap}.drop{border:2px dashed var(--line);border-radius:12px;padding:18px;text-align:center;cursor:pointer;display:block}
 .drop.on{border-color:var(--accent)}.err{color:var(--bad)}.sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line);vertical-align:-1px}
 .banner{border-left:4px solid var(--warn)}dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);max-width:520px}
 label.f{display:block;margin-top:8px;font-size:13px;color:var(--text2)}label.f input,label.f select{display:block;width:100%;margin-top:3px;color:var(--text)}
@@ -189,7 +219,7 @@ label.f{display:block;margin-top:8px;font-size:13px;color:var(--text2)}label.f i
 <div class="card banner" id="next" hidden></div>
 
 <div class="card"><div class="row" style="justify-content:space-between"><b>Queue</b><span><button class="sm" id="clear">Remove finished</button></span></div>
-<table id="jobs"></table>
+<div id="jobs"></div>
 <label class="drop" id="drop"><input type="file" id="f" accept=".3mf,.gcode" hidden multiple><b>Add files</b> <span class="muted">drop .gcode.3mf files here, or click. Or in Bambu Studio choose File &gt; Export &gt; Export plate sliced file and save it in <a href="#" id="inbox">your LayerProof Queue folder</a>; it joins the queue by itself.</span></label>
 <div id="msg" class="muted" style="margin-top:8px"></div></div>
 
@@ -218,6 +248,7 @@ label.f{display:block;margin-top:8px;font-size:13px;color:var(--text2)}label.f i
 const WIN=__WIN__;if(WIN){const hb=()=>fetch('/ping',{cache:'no-store'}).catch(()=>{});hb();setInterval(hb,3000);}
 const $=id=>document.getElementById(id);
 const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SL={waiting:'Waiting',sending:'Sending',starting:'Starting',printing:'Printing',done:'Printed',failed:'Failed',in_studio:'Opened in Studio'};
 const SC={waiting:'var(--text2)',sending:'var(--accent)',starting:'var(--accent)',printing:'var(--good)',done:'var(--good)',failed:'var(--bad)',in_studio:'var(--warn)'};
 const PC={RUNNING:'var(--good)',PREPARE:'var(--accent)',PAUSE:'var(--warn)',FINISH:'var(--good)',FAILED:'var(--bad)',IDLE:'var(--text2)',OFFLINE:'var(--bad)'};
 let snap=null,lastState=null;
@@ -239,15 +270,15 @@ function render(s){snap=s;const p=s.printer;$('pname').textContent=s.printer_nam
  $('jobs').innerHTML=s.jobs.length?s.jobs.map((j,i)=>{const m=j.meta||{};
   const fil=(j.filaments||[]).map(f=>`<span class="sw" style="background:#${esc(f.color)}" title="${esc(f.type)}"></span>`).join(' ');
   const busy=['sending','starting','printing'].includes(j.status);
-  return `<tr><td style="width:24px" class="muted">${i+1}</td><td><b>${esc(j.name)}</b> <span class="pill" style="background:${SC[j.status]}">${esc(j.status==='waiting'&&!j.is_3mf?'Studio only':j.status.replace('_',' '))}${j.status==='sending'&&j.progress!=null?' '+j.progress+'%':''}</span>
+  return `<div class="job"><div class="n">${i+1}</div><div><span class="nm">${esc(j.name)}</span> <span class="pill" style="background:${SC[j.status]}">${esc(j.status==='waiting'&&!j.is_3mf?'Waiting · Studio only':(SL[j.status]||j.status.replace('_',' ')))}${j.status==='sending'&&j.progress!=null?' '+j.progress+'%':''}</span>
    <div class="muted">${m.score!=null?'score '+esc(m.score)+' '+esc(m.grade||'')+' · ':''}${m.time_min?esc(m.time_min)+' min · ':''}${j.is_3mf?'plate '+j.plate+(j.plates&&j.plates.length>1?' of '+j.plates.length:''):'plain G-code'} ${fil} · added ${esc(j.added)}</div>
-   ${j.note?`<div class="muted">${esc(j.note)}</div>`:''}</td>
-   <td class="ctl">${busy?'':`<button class="sm" title="Move up" onclick="post('up',{id:'${j.id}'})">↑</button><button class="sm" title="Move down" onclick="post('down',{id:'${j.id}'})">↓</button>
+   ${j.note?`<div class="muted">${esc(j.note)}</div>`:''}</div>
+   <div class="ctl">${busy?'':`<button class="sm" title="Move up" onclick="post('up',{id:'${j.id}'})">↑</button><button class="sm" title="Move down" onclick="post('down',{id:'${j.id}'})">↓</button>
    ${j.plates&&j.plates.length>1?`<select class="sm" onchange="post('options',{id:'${j.id}',plate:+this.value})">${j.plates.map(n=>`<option ${n==j.plate?'selected':''}>${n}</option>`).join('')}</select>`:''}
    <button class="sm" title="Open in Bambu Studio and press Print there" onclick="post('studio',{id:'${j.id}'})">Open in Studio</button>
    ${['failed','done','in_studio'].includes(j.status)?`<button class="sm" onclick="post('retry',{id:'${j.id}'})">Requeue</button>`:''}
    ${j.status==='in_studio'?`<button class="sm" onclick="post('done',{id:'${j.id}'})">Mark printed</button>`:''}
-   <button class="sm" title="Remove from queue" onclick="if(confirm('Remove ${esc(j.name).replace(/'/g,'')} from the queue?'))post('remove',{id:'${j.id}'})">✕</button>`}</td></tr>`}).join(''):'<tr><td class="muted">The queue is empty. Add checked files below, or choose Add to queue in the after-slice window.</td></tr>';
+   <button class="sm" title="Remove from queue" onclick="if(confirm('Remove ${esc(j.name).replace(/'/g,'')} from the queue?'))post('remove',{id:'${j.id}'})">✕</button>`}</div></div>`}).join(''):'<div class="muted" style="padding:8px 2px">The queue is empty. Add checked files below, or choose Add to queue in the after-slice window.</div>';
  $('log').innerHTML=s.events.length?s.events.map(esc).join('<br>'):'No activity yet.';}
 async function refresh(){try{const r=await fetch('/api/queue',{cache:'no-store'});render(await r.json())}catch(e){}}
 function confirmStart(j){const p=snap.printer;

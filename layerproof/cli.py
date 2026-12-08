@@ -10,13 +10,55 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
+import time
 import webbrowser
 
 from . import __version__, analysis as an, optimize as op, report, profiles
 
 
-def _paths(src, out_dir=None):
+_TEMP = re.compile(r"^\.\d+\.\d+\.(gcode|gco|g)$", re.I)
+
+
+def is_slicer_temp(src) -> bool:
+    """Bambu/Orca/Prusa hand the post-processor a temp file such as '.8288.6.gcode'."""
+    return bool(_TEMP.match(os.path.basename(src)))
+
+
+def _hm(secs):
+    m = int(round((secs or 0) / 60))
+    return f"{m // 60} h {m % 60:02d} m" if m >= 60 else f"{m} min"
+
+
+def display_name(src, a=None) -> str:
+    """A name people recognise. Slicers that set SLIC3R_PP_OUTPUT_NAME give the real file
+    name; otherwise a slicer temp file is named from what it prints."""
+    out = os.environ.get("SLIC3R_PP_OUTPUT_NAME", "")
+    if out:
+        base = os.path.basename(out)
+        for ext in (".gcode.3mf", ".3mf", ".gcode"):
+            if base.lower().endswith(ext):
+                base = base[: -len(ext)]
+        if base:
+            return base
+    base = os.path.basename(src)
+    if not is_slicer_temp(src) or a is None:
+        for ext in (".gcode.3mf", ".3mf", ".gcode", ".gco", ".g"):
+            if base.lower().endswith(ext):
+                return base[: -len(ext)]
+        return base
+    s = a.summary
+    printer = (s.get("printer_label") or s.get("printer") or "").replace("Bambu Lab ", "")
+    t = s.get("slicer_time_s") or s.get("time_s")
+    return f"{printer} {s.get('material', '')} {s.get('grams', 0):.0f} g {_hm(t)}".strip()
+
+
+def _safe(name) -> str:
+    return re.sub(r"[^\w.\- ]", "_", name).strip(" .")[:80] or "print"
+
+
+def _paths(src, out_dir=None, name_stem=None):
     base = os.path.basename(src)
     for ext in (".gcode.3mf", ".3mf", ".gcode", ".gco", ".g"):
         if base.lower().endswith(ext):
@@ -24,6 +66,8 @@ def _paths(src, out_dir=None):
             break
     else:
         stem, ext_keep = os.path.splitext(base)
+    if name_stem:
+        stem = name_stem
     d = out_dir or os.path.dirname(os.path.abspath(src))
     return (os.path.join(d, stem + ".layerproof.html"),
             os.path.join(d, stem + ".optimized" + ext_keep))
@@ -39,7 +83,7 @@ def card(a, opt, rep_path, written):
     """Small JSON summary of one run, for the home page and the after-slice window."""
     import time as _t
     s = a.summary
-    c = dict(file=s["file"], report=os.path.basename(rep_path), when=_t.strftime("%Y-%m-%d %H:%M"),
+    c = dict(file=s["file"], name=getattr(a, "display_name", None) or s["file"], report=os.path.basename(rep_path), when=_t.strftime("%Y-%m-%d %H:%M"),
              printer=s["printer_label"] or s["printer"], material=s["material"], score=round(s["score"]),
              grade=s["grade"], outcome=s["outcome"], time_s=s["time_s"], grams=s["grams"],
              cost=s["cost_total"], thermal=round(s["thermal_score"], 1),
@@ -63,7 +107,12 @@ def run(src, do_optimize=False, mode="balanced", out_dir=None, aopts=None, open_
     log(f"  {s['printer']} | {s['material']} | {s['layers']} layers | {s['time_s'] / 60:.1f} min "
         f"(slicer {((s['slicer_time_s'] or 0) / 60):.1f}) | score {s['score']:.0f} {s['grade']} | "
         f"{len(a.issues)} findings | {a.elapsed_s:.1f} s")
-    rep_path, opt_path = _paths(src, out_dir)
+    a.display_name = display_name(src, a)
+    log(f"  name: {a.display_name}")
+    stem = None
+    if is_slicer_temp(src):   # temp names repeat between slicer sessions: never reuse them
+        stem = _safe(a.display_name) + time.strftime(" %Y-%m-%d %H%M%S")
+    rep_path, opt_path = _paths(src, out_dir, stem)
     os.makedirs(os.path.dirname(rep_path), exist_ok=True)
     opt = None
     written = None

@@ -128,6 +128,100 @@ def _ranges(idx):
     return [(a, b) for a, b in out]
 
 
+def _ranges_gap(idx, gap):
+    """Like _ranges, but runs closer than `gap` layers apart are merged."""
+    out = []
+    for i in idx:
+        if out and i <= out[-1][1] + gap:
+            out[-1][1] = i
+        else:
+            out.append([i, i])
+    return [(a, b) for a, b in out]
+
+
+def _support_settings(mat, plate_only, has_support):
+    angle = 30 if mat.name in ("PLA", "PLA-CF", "PETG", "TPU") else 40
+    s = ("In Bambu Studio / Orca: Support > Enable support, Type: Tree (auto), "
+         f"Threshold angle: {angle} degrees, ")
+    s += ("On build plate only: on (every flagged area sits over the plate), " if plate_only else
+          "On build plate only: off (some flagged areas sit over the part itself), ")
+    s += "Top Z distance 0.2 mm, 2 interface layers. "
+    s += ("To save material, use Support painting on just these areas instead of support everywhere, "
+          "or rotate the part so the flagged face rests on the plate.")
+    if has_support:
+        s = ("The file already has support but it does not reach these areas. Lower the threshold angle by "
+             "5-10 degrees, check 'On build plate only' is not blocking them, or paint support onto them. ") + s
+    return s
+
+
+def _support_findings(add, pg, layers, vol, grams, ext, mat):
+    """Mid-air printing, support recommendations and support cost."""
+    fid = gc.FEATURE_ID
+    sup_ids = [fid["Support"], fid["Support interface"]]
+    sup_vol = float(vol[np.isin(pg.feature, sup_ids)].sum())
+    sup_g = sup_vol / 1000.0 * ext["density_gcc"]
+    pct = 100.0 * sup_g / grams if grams > 0 else 0.0
+    stype = (gc.cfg_first(pg.config, "support_type", cast=str) or "").strip()
+    has_support = sup_g > 0.1
+    out = dict(grams=sup_g, pct=pct, type=stype if has_support else "", needs=False, unneeded=False)
+
+    fl = [s["layer"] for s in layers[1:] if s.get("float_mm2", 0) >= W.float_mm2]
+    runs = _ranges_gap(fl, W.float_merge_layers)
+    for a, b in runs:
+        seg = [layers[i] for i in range(a, b + 1)]
+        peak = max(seg, key=lambda s: s.get("float_mm2", 0))
+        tot = sum(s.get("float_mm2", 0) for s in seg)
+        plate = sum(s.get("float_plate_mm2", 0) for s in seg)
+        plate_only = tot > 0 and plate / tot >= 0.95
+        where = ""
+        if "float_x" in peak:
+            where = f" around X {peak['float_x']:.0f}, Y {peak['float_y']:.0f} mm on the plate"
+        n = b - a + 1
+        sev = "high" if peak["float_mm2"] >= W.float_high_mm2 else "medium"
+        add(sev, "Needs support",
+            (f"Layers {a + 1}-{b + 1}: prints in mid-air" if a != b else f"Layer {a + 1}: prints in mid-air"),
+            f"About {peak['float_mm2']:.0f} mm2 of wall or surface on layer {peak['layer'] + 1} (z {peak['z']:.2f} mm){where} "
+            f"has nothing under it within one line width, across {n} layer{'s' if n != 1 else ''}. "
+            "This is a steep overhang or a floating island, not a bridge. Expect it to droop, string, or "
+            "fail and knock the print loose.",
+            _support_settings(mat, plate_only, has_support), list(range(a, b + 1)))
+        out["needs"] = True
+
+    if has_support and not runs:
+        need = sum(s.get("need_support_mm2", 0) for s in layers)
+        if need < W.float_mm2:
+            out["unneeded"] = True
+            add("low", "Support", "Support may not be needed",
+                f"The file prints {sup_g:.1f} g of support ({pct:.0f}% of the print), but LayerProof finds no wall or "
+                "surface that would print in mid-air without it. Bridges are fine on their own.",
+                "Try slicing with support off and compare in the slicer preview. Keep it if the part has thin "
+                "overhangs steeper than about 60 degrees from vertical that LayerProof's 0.6 mm grid can miss.", [])
+        elif pct >= 100 * W.support_heavy_frac:
+            tree = "tree" in stype.lower()
+            add("low", "Support", f"Support is {pct:.0f}% of the material",
+                f"The file prints {sup_g:.1f} g of support out of {grams:.0f} g"
+                + (f" ({stype})." if stype else "."),
+                ("Tree supports already in use: paint support only where it is needed, raise the threshold angle "
+                 "a few degrees, or rotate the part to reduce overhangs." if tree else
+                 "Switch Type to Tree (auto); it usually uses much less material and peels off cleaner. Or paint "
+                 "support only where needed, or rotate the part to reduce overhangs."), [])
+
+    bridge = [s["layer"] for s in layers[1:] if s["n"] > 20 and s.get("bridge_mm2", 0) / max(s.get("area_mm2", 1), 1e-9)
+              > W.overhang_frac and s["layer"] not in set(fl)]
+    for a, b in _ranges(bridge):
+        hot = any(layers[i].get("hot_frac", 0) > 0.05 for i in range(a, b + 1))
+        if not hot:
+            continue        # bridges are normal; only worth a note when the area is also running hot
+        peak = max(layers[i]["bridge_mm2"] / max(layers[i]["area_mm2"], 1e-9) for i in range(a, b + 1))
+        add("medium", "Bridges",
+            f"Layers {a + 1}-{b + 1}: large bridged area" if a != b else f"Layer {a + 1}: large bridged area",
+            f"Up to {100 * peak:.0f}% of the layer is bridged over open air"
+            + ", and the area around it is running hot, which makes droop worse.",
+            "Keep bridge fan at 100% and bridge speed low (Bambu default 50 mm/s or less). For spans over about "
+            "30 mm, add support under the middle.", list(range(a, b + 1)))
+    return out
+
+
 def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None) -> Analysis:
     t_start = time.time()
     opts = opts or Options()
@@ -183,7 +277,9 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
     else:
         thermal_score, cold_pct, hot_pct, bond_mean = 100.0, 0.0, 0.0, 1.0
     weakest = None
-    for s in layers[1:]:
+    # Layers on the heated bed read cold in the model more often than they print
+    # weak; skip them unless the bond is clearly poor (W.bed_zone_layers).
+    for s in layers[max(1, W.bed_zone_layers):]:
         if "bond_p05" in s and s["n"] > 20:
             if weakest is None or s["bond_mean"] < weakest["bond_mean"]:
                 weakest = s
@@ -233,7 +329,8 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
             f"Raise minimum layer time to about {need:.0f} s (Bambu/Orca: Filament > Cooling > "
             f"'Slow printing down for better layer cooling'), print a second copy or a cooling tower "
             f"alongside, or let LayerProof Optimize slow just these layers.", list(range(a, b + 1)))
-    cold_layers = [s["layer"] for s in layers if s.get("cold_frac", 0) > W.cold_layer_frac and s["n"] > W.min_cells]
+    cold_layers = [s["layer"] for s in layers if s.get("cold_frac", 0) > W.cold_layer_frac and s["n"] > W.min_cells
+                   and (s["layer"] >= W.bed_zone_layers or s.get("bond_mean", 1) < W.cold_high_bond)]
     for a, b in _ranges(cold_layers):
         seg = layers[a:b + 1]
         worst = min(seg, key=lambda s: s.get("bond_mean", 1))
@@ -249,16 +346,7 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
             f"Predicted bond {100 * weakest['bond_mean']:.0f}% at z {weakest['z']:.2f} mm.",
             _cold_fix(mat, ts, weakest), [weakest["layer"]])
 
-    over = [s["layer"] for s in layers[1:] if s.get("overhang_frac", 0) > W.overhang_frac and s["n"] > 20]
-    for a, b in _ranges(over):
-        hot_over = any(layers[i].get("hot_frac", 0) > 0.05 for i in range(a, b + 1))
-        add("medium" if hot_over else "low", "Unsupported area",
-            f"Layers {a + 1}-{b + 1}: large unsupported area" if a != b else f"Layer {a + 1}: large unsupported area",
-            f"Up to {100 * max(layers[i]['overhang_frac'] for i in range(a, b + 1)):.0f}% of the layer prints over "
-            f"nothing (bridges, overhangs or floating regions)" + (", and the area around it is running hot, "
-                                                                  "which makes droop worse." if hot_over else "."),
-            "Check bridge settings and support; keep bridge fan at 100% and bridge speed low.",
-            list(range(a, b + 1)))
+    support = _support_findings(add, pg, layers, vol, grams, ext, mat)
 
     flim = ext["flow_limit"]
     over_flow = [s["layer"] for s in layers if s["flow_p99"] > flim * W.flow_margin]
@@ -304,7 +392,9 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
             mixed_layers[:200])
 
     sev_rank = {"high": 0, "medium": 1, "low": 2}
-    issues.sort(key=lambda d: (sev_rank[d["severity"]], d["layers"][0] if d["layers"] else 0))
+    first = {"Needs support": 0, "Mixed materials": 1}      # these can fail the print outright
+    issues.sort(key=lambda d: (sev_rank[d["severity"]], first.get(d["category"], 9),
+                               d["layers"][0] if d["layers"] else 0))
 
     # Overall score: thermal quality less penalties for the other risks.
     penalty = sum({"high": W.penalty_high, "medium": W.penalty_medium, "low": W.penalty_low}[i["severity"]] for i in issues
@@ -326,6 +416,8 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
         cost_total=cost_fil + cost_power + cost_machine, cost_per_kg=ext["cost_per_kg"],
         thermal_score=thermal_score, score=score, grade=grade, outcome=outcome,
         cold_pct=cold_pct, hot_pct=hot_pct, bond_mean=bond_mean,
+        support_g=support["grams"], support_pct=support["pct"], support_type=support["type"],
+        needs_support=support["needs"], support_unneeded=support["unneeded"],
         weakest_layer=(weakest["layer"] + 1) if weakest else None,
         weakest_bond=weakest["bond_mean"] if weakest else None,
         warp_index=warp, warp_risk=warp_risk, flow_limit=flim, has_brim=bool(has_brim),

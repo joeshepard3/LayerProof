@@ -1,6 +1,6 @@
 """Copy exactly the files that belong in the public source repository into a new folder.
 
-    python packaging/export_source.py <empty-or-new-folder> [--block word1,word2,...]
+    python packaging/export_source.py <empty-or-new-folder> [--block word1,word2,...] [--allow text1,text2,...]
 
 Only the files on the list below are copied, so working folders, build output and
 anything private next to the source can never be swept in. Every copied text file is
@@ -43,10 +43,12 @@ def files():
     return sorted(set(out))
 
 
-def scan(path, words):
+def scan(path, words, allow=()):
     if not path.endswith(TEXT):
         return []
     text = open(path, encoding="utf-8", errors="replace").read()
+    for x in allow:                     # exact public strings (e.g. the project's own repository URL)
+        text = re.sub(re.escape(x), " ", text, flags=re.I)
     hits = []
     for w in words:
         if w and w.lower() in text.lower():
@@ -62,17 +64,19 @@ def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("dest")
     p.add_argument("--block", default="", help="comma-separated words that must not appear (names, paths)")
+    p.add_argument("--allow", default="", help="comma-separated exact strings exempt from --block (already public)")
     a = p.parse_args(argv)
     if os.path.exists(a.dest) and os.listdir(a.dest):
         sys.exit(f"{a.dest} is not empty")
     words = [w.strip() for w in a.block.split(",") if w.strip()]
+    allow = [w.strip() for w in a.allow.split(",") if w.strip()]
     bad = {}
     copied = files()
     for rel in copied:
         dst = os.path.join(a.dest, rel)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(os.path.join(ROOT, rel), dst)
-        hits = [] if rel == "packaging/export_source.py" else scan(dst, words)
+        hits = [] if rel == "packaging/export_source.py" else scan(dst, words, allow)
         if hits:
             bad[rel] = sorted(set(hits))
     for rel in copied:

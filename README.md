@@ -1,17 +1,18 @@
-# LayerProof 0.4.0
+# LayerProof 0.4.1
 
 Know your print will work before you hit print, without uploading anything.
 
 LayerProof is free and open source under the GNU GPL v3 (see `LICENSE`). There are no paid tiers, no accounts, no ads and no telemetry.
 
-LayerProof reads a sliced G-code file and predicts four things:
+LayerProof reads a sliced G-code file and predicts five things:
 
 - where layers will bond weakly
 - where layers will be covered while still soft, causing sagging, curling and blobs
+- where walls or surfaces print in mid-air and need support, with the slicer settings to use (or whether the support in the file is needed at all)
 - warping risk
 - flow-limit problems
 
-It also reports print time and cost. It can then rewrite the speeds layer by layer to fix what it finds, or to print faster where there is room. Everything runs on your own computer.
+The report opens with a short "What to do" list, then a layer viewer: a front view of every layer you can drag through like a slicer preview, a heat or toolpath map of each layer with mid-air areas marked, play and keyboard controls, and original and optimized side by side. It also reports print time and cost. It can then rewrite the speeds layer by layer to fix what it finds, or to print faster where there is room. Everything runs on your own computer.
 
 ## Windows program (no Python needed)
 

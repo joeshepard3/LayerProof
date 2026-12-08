@@ -27,52 +27,72 @@ MAX_BYTES = 1024 * 1024 * 1024  # 1 GB
 
 PAGE = """<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>LayerProof</title>
 <meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.png">
-<style>:root{--bg:#f6f6f4;--surface:#fff;--text:#191919;--text2:#666;--line:#e3e3e0;--accent:#257de0}
-@media (prefers-color-scheme:dark){:root{--bg:#111;--surface:#191919;--text:#efefef;--text2:#9c9c9c;--line:#2c2c2c;--accent:#338ced}}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
-.wrap{max-width:760px;margin:0 auto;padding:48px 20px}.brand{font-size:26px;font-weight:700}.brand span{color:var(--accent)}
-.drop{display:block;margin:24px 0;border:2px dashed var(--line);border-radius:14px;padding:48px 20px;text-align:center;background:var(--surface);cursor:pointer}
-.drop.on{border-color:var(--accent)}.muted{color:var(--text2);font-size:13px}
-.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:12px}
-select,button{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
-button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-#status{margin-top:16px;white-space:pre-wrap}a{color:var(--accent)}
-ul{padding-left:18px}.top{display:flex;align-items:center;gap:12px}.top img{width:40px;height:40px}
-.recent{width:100%;border-collapse:collapse;font-size:14px}.recent td{padding:7px 6px;border-bottom:1px solid var(--line)}
-.recent td.n{text-align:right;font-variant-numeric:tabular-nums}.g{display:inline-block;min-width:22px;text-align:center;padding:1px 7px;border-radius:999px;color:#fff;font-weight:700;font-size:12px}
-.linkbtn{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit}</style></head><body><div class="wrap">
-<div class="top"><img src="/icon.png" alt=""><div class="brand">Layer<span>Proof</span></div><a href="/queue" style="margin-left:auto">Print queue</a></div>
-<p>Check a print before you print it. Drop in a sliced file and LayerProof predicts the following, then can rewrite the speeds to fix what it finds:</p>
-<ul><li>where layers will bond weakly</li><li>where layers will overheat and sag</li><li>warping risk</li><li>flow problems</li><li>print time and cost</li></ul>
-<p class="muted">Runs on this computer only. Your files are never uploaded. Version __VER__.</p>
+<style>:root{--bg:#f6f6f4;--surface:#fff;--surface2:#f0f0ed;--text:#191919;--text2:#666;--line:#e3e3e0;--accent:#257de0;--good:#1c8a4b;--warn:#c27c00;--bad:#d23b3b}
+@media (prefers-color-scheme:dark){:root{--bg:#111;--surface:#191919;--surface2:#222;--text:#efefef;--text2:#9c9c9c;--line:#2c2c2c;--accent:#338ced;--good:#3fb36d;--warn:#e0a030;--bad:#ef5b5b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,"Segoe UI",sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:28px 20px 40px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.top img{width:36px;height:36px}
+.brand{font-size:24px;font-weight:700}.brand span{color:var(--accent)}
+.nav{margin-left:auto;display:flex;gap:16px}.tag{color:var(--text2);font-size:14px;margin:4px 0 18px}
+a{color:var(--accent)}.muted{color:var(--text2);font-size:13px}
+.drop{display:block;border:2px dashed var(--line);border-radius:14px;padding:34px 20px;text-align:center;background:var(--surface);cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.on{border-color:var(--accent)}.drop b{font-size:17px}
+.opts{display:flex;gap:10px 18px;flex-wrap:wrap;align-items:center;margin:12px 2px 0;font-size:14px}
+select,button,input{font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+#status{margin-top:14px;padding:0;white-space:pre-wrap}#status.on{padding:12px 14px;border-radius:10px;background:var(--surface);border:1px solid var(--line)}
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;width:35%;background:var(--accent);animation:slide 1.2s infinite ease-in-out}
+@keyframes slide{0%{margin-left:-35%}100%{margin-left:100%}}
+h2{font-size:16px;margin:30px 0 10px;display:flex;align-items:baseline;gap:12px}h2 .sp{flex:1}
+.linkbtn{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font:inherit;font-size:13px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.card{position:relative;display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.card:hover{border-color:var(--accent)}
+.gr{flex:none;width:46px;height:46px;border-radius:10px;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700;line-height:1.05}
+.gr b{font-size:19px}.gr small{font-size:11px;opacity:.9;font-weight:600}
+.cb{min-width:0;flex:1}.nm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block;color:var(--text);text-decoration:none}
+.nm:hover{color:var(--accent)}.meta{font-size:12.5px;color:var(--text2)}.acts{font-size:12.5px;margin-top:3px;display:flex;gap:10px;flex-wrap:wrap}
+.menu{position:absolute;top:6px;right:6px;opacity:0;transition:opacity .1s}.card:hover .menu,.menu:focus-within{opacity:1}
+.menu button{padding:1px 7px;font-size:12px;border-radius:6px;background:var(--surface2)}
+.empty{padding:22px;text-align:center;border:1px dashed var(--line);border-radius:12px}
+footer{margin-top:34px;border-top:1px solid var(--line);padding-top:12px}</style></head><body><div class="wrap">
+<div class="top"><img src="/icon.png" alt=""><div class="brand">Layer<span>Proof</span></div>
+<div class="nav"><a href="/queue">Print queue</a></div></div>
+<div class="tag">Check a sliced print for weak layers, overheating, warping and flow problems before you print it, then fix the speeds automatically.</div>
 <label class="drop" id="drop"><input type="file" id="f" accept=".gcode,.3mf,.gco,.g" hidden>
-<b>Drop a .gcode or .gcode.3mf file here</b><br><span class="muted">or click to choose. Bambu Studio: File &gt; Export &gt; Export plate sliced file.</span></label>
-<div class="row"><label>Action <select id="mode"><option value="">Analyze only</option>
-<option value="balanced" selected>Analyze + optimize (balanced)</option><option value="speed">Analyze + optimize (fastest)</option>
-<option value="strength">Analyze + optimize (strongest)</option><option value="quality">Analyze + optimize (fix risks only, no speed-ups)</option></select></label>
+<b>Drop a sliced .gcode or .gcode.3mf here</b><br><span class="muted">or click to choose. Bambu Studio: File &gt; Export &gt; Export plate sliced file.</span></label>
+<div class="opts"><label>Action <select id="mode"><option value="">Check only</option>
+<option value="balanced" selected>Check + optimize (balanced)</option><option value="speed">Check + optimize (fastest)</option>
+<option value="strength">Check + optimize (strongest)</option><option value="quality">Check + optimize (fix risks only)</option></select></label>
 <label>Material <select id="mat"><option value="">Auto-detect</option>__MATS__</select></label>
-<label>Chamber °C <input id="ch" type="number" style="width:70px" placeholder="auto"></label></div>
-<div id="status" class="muted"></div>
-<div style="margin-top:28px"><div style="display:flex;justify-content:space-between;align-items:baseline"><b>Recent checks</b>
-<button class="linkbtn" id="reveal">Open reports folder</button></div>__RECENT__</div>
-<div class="muted" style="margin-top:28px;border-top:1px solid var(--line);padding-top:14px">LayerProof is free and open source (GPL-3.0). Everything runs on this computer; nothing is uploaded.__LINKS__</div></div>
+<label>Chamber °C <input id="ch" type="number" style="width:76px" placeholder="auto"></label></div>
+<div id="status"></div>
+<h2>Recent checks<span class="sp"></span><button class="linkbtn" id="reveal">Open reports folder</button></h2>__RECENT__
+<footer class="muted">LayerProof __VER__ · free and open source (GPL-3.0) · runs on this computer, nothing is uploaded.__LINKS__</footer></div>
 <script>
 const WIN=__WIN__;if(WIN){const hb=()=>fetch('/ping',{cache:'no-store'}).catch(()=>{});hb();setInterval(hb,3000);}
-document.getElementById('reveal').onclick=()=>fetch('/reveal',{method:'POST'});
-const drop=document.getElementById('drop'),f=document.getElementById('f'),st=document.getElementById('status');
+const $=id=>document.getElementById(id);
+$('reveal').onclick=()=>fetch('/reveal',{method:'POST'});
+const drop=$('drop'),f=$('f'),st=$('status');
 ['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('on')}));
 ['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('on')}));
 drop.addEventListener('drop',ev=>{if(ev.dataTransfer.files[0])go(ev.dataTransfer.files[0])});
 f.addEventListener('change',()=>{if(f.files[0])go(f.files[0])});
-async function go(file){st.textContent='Analysing '+file.name+' ... large plates take about a minute.';
- const q=new URLSearchParams({name:file.name,mode:document.getElementById('mode').value,material:document.getElementById('mat').value,chamber:document.getElementById('ch').value});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function go(file){st.className='on';st.innerHTML='Checking <b>'+esc(file.name)+'</b>. Large plates take about a minute.<div class="bar"><i></i></div>';
+ const q=new URLSearchParams({name:file.name,mode:$('mode').value,material:$('mat').value,chamber:$('ch').value});
  try{const r=await fetch('/analyze?'+q,{method:'POST',body:file});const j=await r.json();
   if(!r.ok)throw new Error(j.error||r.statusText);
-  st.innerHTML=`Done. <a href="${j.report}" target="_blank">Open the report</a>`+(j.optimized?` · <a href="${j.optimized}" download>Download optimized file</a>`:'')+
-   ` · <button class="linkbtn" onclick="toQueue('${j.queue_file}',this)">Add ${j.optimized?'optimized file ':''}to print queue</button><br>${j.line}`;
-  window.open(j.report,'_blank');}catch(e){st.textContent='Error: '+e.message}}
+  st.innerHTML=`<b>Done.</b> ${esc(j.line)}<br><a href="${j.report}" target="_blank">Open the report</a>`+(j.optimized?` · <a href="${j.optimized}" download>Download optimized file</a>`:'')+
+   ` · <button class="linkbtn" onclick="toQueue('${esc(j.queue_file)}',this)">Add ${j.optimized?'optimized file ':''}to print queue</button>`;
+  window.open(j.report,'_blank');refreshRecent();}catch(e){st.textContent='Error: '+e.message}}
 async function toQueue(file,btn){btn.disabled=true;const r=await fetch('/api/queue/addwork',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({file})});
- const j=await r.json().catch(()=>({}));btn.outerHTML=r.ok?'<a href="/queue">Added to the print queue</a>':'<span>Queue: '+(j.error||r.statusText)+'</span>';}
+ const j=await r.json().catch(()=>({}));btn.outerHTML=r.ok?'<a href="/queue">Added to the print queue</a>':'<span>Queue: '+esc(j.error||r.statusText)+'</span>';}
+async function refreshRecent(){const r=await fetch('/recent');if(r.ok)$('recent').outerHTML=await r.text();}
+async function checkAct(act,id,cur){let body={id};
+ if(act==='rename'){const n=prompt('New name for this check:',cur);if(n===null||!n.trim())return;body.name=n.trim();}
+ else if(!confirm('Delete this check? Its report'+(cur?' and optimized file':'')+' will be removed from the reports folder.'))return;
+ const r=await fetch('/checks/'+act,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(!r.ok){const j=await r.json().catch(()=>({}));alert(j.error||r.statusText);}refreshRecent();}
 </script></body></html>"""
 
 
@@ -101,6 +121,8 @@ class Handler(BaseHTTPRequestHandler):
             page = PAGE.replace("__VER__", __version__).replace("__MATS__", mats)
             page = page.replace("__RECENT__", _recent_html()).replace("__WIN__", "true" if STATE["window"] else "false")
             return self._send(200, page.replace("__LINKS__", _links_html()))
+        if path == "/recent":
+            return self._send(200, _recent_html())
         if path == "/ping":
             STATE["last_ping"] = time.time()
             return self._send(200, "layerproof", "text/plain")
@@ -123,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urllib.parse.urlparse(self.path)
-        if u.path not in ("/analyze", "/reveal") and not u.path.startswith("/api/"):
+        if u.path not in ("/analyze", "/reveal", "/checks/rename", "/checks/delete") and not u.path.startswith("/api/"):
             return self._send(404, "{}", "application/json")
         # Same-origin guard: only this page may post.
         origin = self.headers.get("Origin")
@@ -148,6 +170,27 @@ class Handler(BaseHTTPRequestHandler):
             if r is None:
                 return self._send(404, "{}", "application/json")
             return self._send(*r)
+        if u.path in ("/checks/rename", "/checks/delete"):
+            n = min(int(self.headers.get("Content-Length", "0") or 0), 4096)
+            try:
+                req = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                req = {}
+            found = _check_files(str(req.get("id", "")))
+            if not found:
+                return self._send(404, json.dumps({"error": "check not found"}), "application/json")
+            files, c = found
+            if u.path.endswith("rename"):
+                c["name"] = str(req.get("name", "")).strip()[:120] or c.get("name")
+                with open(files[0], "w", encoding="utf-8") as fh:
+                    json.dump(c, fh, default=str)
+            else:
+                for fp in files:
+                    try:
+                        os.remove(fp)
+                    except OSError:
+                        pass
+            return self._send(200, "{}", "application/json")
         if u.path == "/reveal":
             os.makedirs(WORK, exist_ok=True)
             try:
@@ -208,33 +251,71 @@ STATE = {"window": False, "last_ping": None, "busy": 0}
 GRADE_COL = {"A": "#1c8a4b", "B": "#1c8a4b", "C": "#c27c00", "D": "#d23b3b", "F": "#d23b3b"}
 
 
-def _recent_html(limit=8):
+def _checks():
+    """Every check in the reports folder, newest first: (id, card)."""
     try:
-        items = [os.path.join(WORK, n) for n in os.listdir(WORK) if n.endswith(".layerproof.json")]
+        items = [n for n in os.listdir(WORK) if n.endswith(".layerproof.json")]
     except OSError:
-        items = []
-    items.sort(key=os.path.getmtime, reverse=True)
-    rows = []
-    for p in items[:limit]:
+        return []
+    items.sort(key=lambda n: os.path.getmtime(os.path.join(WORK, n)), reverse=True)
+    out = []
+    for n in items:
         try:
-            with open(p, encoding="utf-8") as fh:
-                c = json.load(fh)
+            with open(os.path.join(WORK, n), encoding="utf-8") as fh:
+                out.append((n[: -len(".layerproof.json")], json.load(fh)))
         except (OSError, ValueError):
             continue
+    return out
+
+
+def _hm(secs):
+    m = int(round((secs or 0) / 60))
+    return f"{m // 60} h {m % 60:02d} m" if m >= 60 else f"{m} min"
+
+
+def _recent_html(limit=12):
+    rows = []
+    for cid, c in _checks()[:limit]:
         g = c.get("grade_after") or c.get("grade", "")
         sc = c.get("score_after", c.get("score", ""))
         t = c.get("time_after_s") or c.get("time_s") or 0
+        name = c.get("name") or c.get("file", "")
+        if name.startswith(".") and name[1:2].isdigit():      # pre-0.4.1 checks from the slicer
+            name = " ".join(x for x in (str(c.get("printer", "")).replace("Bambu Lab ", ""), str(c.get("material", "")),
+                                        f"{c.get('grams') or 0:.0f} g", _hm(c.get("time_s"))) if x)
         rep = "/files/" + urllib.parse.quote(c.get("report", ""))
-        opt = (f' · <a href="/files/{urllib.parse.quote(c["optimized"])}" download>optimized file</a>'
-               if c.get("optimized") else "")
-        rows.append(f'<tr><td><a href="{rep}" target="_blank">{html.escape(c.get("file", ""))}</a>{opt}'
-                    f'<div class="muted">{html.escape(str(c.get("printer", "")))} · '
-                    f'{html.escape(str(c.get("material", "")))} · {html.escape(c.get("when", ""))}</div></td>'
-                    f'<td class="n">{t / 60:.0f} min</td><td class="n">{sc}</td>'
-                    f'<td><span class="g" style="background:{GRADE_COL.get(g, "#888")}">{html.escape(g)}</span></td></tr>')
+        acts = [f'<a href="{rep}" target="_blank">Report</a>']
+        if c.get("optimized"):
+            acts.append(f'<a href="/files/{urllib.parse.quote(c["optimized"])}" download>Optimized file</a>')
+        meta = " · ".join(x for x in (str(c.get("printer", "")).replace("Bambu Lab ", ""), str(c.get("material", "")),
+                                       _hm(t), (f"{c['grams']:.0f} g" if c.get("grams") else ""), c.get("when", "")) if x)
+        jid, jname = html.escape(json.dumps(cid)), html.escape(json.dumps(name))
+        rows.append(
+            f'<div class="card"><div class="gr" style="background:{GRADE_COL.get(g, "#888")}"><b>{html.escape(str(g))}</b>'
+            f'<small>{html.escape(str(sc))}</small></div><div class="cb">'
+            f'<a class="nm" href="{rep}" target="_blank" title="{html.escape(name)}">{html.escape(name)}</a>'
+            f'<div class="meta">{html.escape(meta)}</div><div class="acts">{"".join(acts[:1])}'
+            f'{(" " + acts[1]) if len(acts) > 1 else ""}</div></div>'
+            f'<div class="menu"><button title="Rename" onclick=\'checkAct("rename",{jid},{jname})\'>Rename</button> '
+            f'<button title="Delete" onclick=\'checkAct("delete",{jid},{"true" if c.get("optimized") else "false"})\'>Delete</button></div></div>')
     if not rows:
-        return '<p class="muted">Nothing yet. Checked files will be listed here.</p>'
-    return '<table class="recent">' + "".join(rows) + "</table>"
+        return '<div id="recent" class="empty muted">Nothing checked yet. Drop a sliced file above, or slice in Bambu Studio with the LayerProof hook.</div>'
+    return '<div id="recent" class="cards">' + "".join(rows) + "</div>"
+
+
+def _check_files(cid):
+    """Files that belong to one check, all inside WORK."""
+    if not cid or "/" in cid or "\\" in cid or cid.startswith(".."):
+        return None
+    files = [os.path.join(WORK, cid + ext) for ext in (".layerproof.json", ".layerproof.html")]
+    try:
+        with open(files[0], encoding="utf-8") as fh:
+            c = json.load(fh)
+        if c.get("optimized"):
+            files.append(os.path.join(WORK, os.path.basename(c["optimized"])))
+    except (OSError, ValueError):
+        return None
+    return files, c
 
 
 def _alive(port) -> bool:

@@ -36,6 +36,9 @@ python tests/test_rewrite.py samples/tower_pla.gcode samples/tower_pla.optimized
 ```powershell
 python tests/test_queue.py
 ```
+```powershell
+python tests/test_support.py
+```
 
 - **Weights.** Every tunable number lives in `layerproof/weights.py` or `layerproof/profiles.py` with a tag: FACT (with its source), DERIVED (show the arithmetic), INFERRED (engineering judgment) or POLICY (a product choice). Don't add bare numbers in the code. `python tests/sensitivity.py samples out.md` shows how much a weight matters.
 - **Safety rules that don't change:**

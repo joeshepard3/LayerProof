@@ -173,16 +173,11 @@ def _decide(st: _State, choice: str, queue: bool = False):
     st.done.set()
 
 
-def _job_name(src: str) -> str:
-    """A readable name. Slicers give the temp file a meaningless name, but OrcaSlicer-family
-    slicers pass the final output name in SLIC3R_PP_OUTPUT_NAME when they set it."""
-    out = os.environ.get("SLIC3R_PP_OUTPUT_NAME", "")
-    base = os.path.basename(out) if out else os.path.basename(src)
-    if base.lower().endswith(".3mf"):
-        base = base[:-4]
-    if not base.lower().endswith(".gcode"):
-        base += ".gcode"
-    return base if out else time.strftime("slice %m-%d %H%M ") + base
+def _job_name(src: str, card=None) -> str:
+    """The same readable name the report and the home page use."""
+    from .cli import display_name
+    name = (card or {}).get("name") or display_name(src)
+    return name if name.lower().endswith(".gcode") else name + ".gcode"
 
 
 def _add_to_queue(st: _State) -> str:
@@ -197,7 +192,7 @@ def _add_to_queue(st: _State) -> str:
             meta.update(score=c.get("score_after") if use_opt else c.get("score"),
                         grade=c.get("grade_after") if use_opt else c.get("grade"),
                         time_min=round(secs / 60) if secs else None)
-        pq.PrintQueue(link=None).add(st.src, _job_name(st.src), meta, defer=True)
+        pq.PrintQueue(link=None).add(st.src, _job_name(st.src, st.card), meta, defer=True)
         return "Added to the print queue."
     except Exception as exc:
         traceback.print_exc()
