@@ -294,6 +294,18 @@ def simulate(pg, seg_t0, seg_dt, mat, printer, ts: ThermalSettings, rate_scale=1
                 dil[1:, :-1] |= gb[:-1, 1:]; dil[:-1, 1:] |= gb[1:, :-1]
                 fl = rest & ~dil.reshape(-1)[cells]
                 if k_ == 0:
+                    # walls along the edge of a bridge hang from it: not mid-air
+                    bridge_c = cells[nft == FEATURE_ID["Bridge"]]
+                    if len(bridge_c) and fl.any():
+                        grid_tmp[:] = 0
+                        grid_tmp[bridge_c] = 1
+                        bg = grid_tmp.reshape(ny, nx) > 0
+                        bd = bg.copy()
+                        bd[1:, :] |= bg[:-1, :]; bd[:-1, :] |= bg[1:, :]
+                        bd[:, 1:] |= bg[:, :-1]; bd[:, :-1] |= bg[:, 1:]
+                        bd[1:, 1:] |= bg[:-1, :-1]; bd[:-1, :-1] |= bg[1:, 1:]
+                        bd[1:, :-1] |= bg[:-1, 1:]; bd[:-1, 1:] |= bg[1:, :-1]
+                        fl = fl & ~bd.reshape(-1)[cells]
                     floating = fl
                 else:
                     n_need = int(fl.sum())      # would float if the supports were taken away

@@ -58,7 +58,7 @@ const mins=s=>{s=Math.round(s/60);return s>=60?Math.floor(s/60)+' h '+(s%60)+' m
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let shown=false;
 async function poll(){try{const r=await fetch('/status',{cache:'no-store'});const j=await r.json();
- $('file').textContent=j.file||'';
+ $('file').textContent=(j.card&&j.card.name)||j.file||'';
  if(j.phase==='working'){$('sub').textContent='Simulating heat and layer bonding, layer by layer. '+Math.round((Date.now()-t0)/1000)+' s';}
  else if(!shown){shown=true;render(j)}
  if(j.phase==='closed'){finish(j.closed_text);return}}catch(e){}
@@ -92,7 +92,8 @@ poll();
 class _State:
     def __init__(self, src):
         self.src = src
-        self.file = os.path.basename(src)
+        from .cli import is_slicer_temp
+        self.file = "Plate from your slicer" if is_slicer_temp(src) else os.path.basename(src)
         self.phase = "working"      # working -> ready | error -> closed
         self.card = None
         self.error = None

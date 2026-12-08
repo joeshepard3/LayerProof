@@ -12,6 +12,7 @@ from datetime import datetime
 import numpy as np
 
 from . import __version__, SUPPORT_URL
+from .weights import W
 
 
 # Feature groups for the toolpath view (a spatial map, so at most three hues plus grey).
@@ -113,7 +114,7 @@ def build(analysis, opt=None, optimized_file=None, out_path=None) -> str:
         maps=maps, mapIndex=idx, side=side,
         material=dict(name=a.material.name, tg=a.material.tg, hot=a.material.tg + a.material.hot_margin),
         settings=dict(chamber=a.settings.chamber_c, bed=a.settings.bed_c, nozzle=a.settings.nozzle_c),
-        support=SUPPORT_URL,
+        support=SUPPORT_URL, floatMin=W.float_mm2,
     )
     if opt is not None:
         b = opt["after"]
@@ -197,7 +198,7 @@ padding:8px 10px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.18);display:no
 .mapbox canvas{display:block;margin:0 auto;max-width:100%;max-height:62vh;image-rendering:pixelated}
 .maplab{position:absolute;left:8px;top:6px;font-size:12px;color:var(--text2);pointer-events:none}
 input[type=range]{flex:1;width:auto;min-width:120px}
-.ctl{flex-wrap:nowrap}.lnum{font-size:12px;color:var(--text2);text-align:right;white-space:nowrap}
+.ctl{flex-wrap:wrap}.lnum{font-size:12px;color:var(--text2);text-align:right;white-space:nowrap}
 .pname{font-weight:650;font-size:16px}
 .todo h2{display:flex;align-items:center;gap:8px}
 .todo ol{margin:0;padding-left:22px}.todo li{margin:0 0 10px}.todo li .f{color:var(--text2);font-size:13px;margin-top:2px}
@@ -412,7 +413,7 @@ function drawMap(){const two=cur==='both'&&O;$('maps').classList.toggle('two',!!
  $('lkv').innerHTML=[['Layer time',R[K.time_s].toFixed(1)+' s'],['Thermal index (median)',R[K.ti_med]==null?'n/a':R[K.ti_med].toFixed(2)],
  ['Layer below when covered',R[K.til_med]==null?'n/a':R[K.til_med].toFixed(0)+' °C (95%: '+R[K.til_p95].toFixed(0)+' °C)'],
  ['Softening limit',D.material.hot.toFixed(0)+' °C'],['Bond (avg)',pct(R[K.bond_mean])],['Too hot',pct(R[K.hot_frac])],['Too cold',pct(R[K.cold_frac])],
- ['Area printed',mm(R[K.area_mm2])],['In mid-air',R[K.float_mm2]?`<b style="color:var(--crit)">${mm(R[K.float_mm2])}</b>`:'none'],['Bridged',mm(R[K.bridge_mm2])],['Support',mm(R[K.support_mm2])],
+ ['Area printed',mm(R[K.area_mm2])],['In mid-air',!R[K.float_mm2]?'none':R[K.float_mm2]>=(D.floatMin||5)?`<b style="color:var(--crit)">${mm(R[K.float_mm2])}</b>`:mm(R[K.float_mm2])+' (small, prints fine)'],['Bridged',mm(R[K.bridge_mm2])],['Support',mm(R[K.support_mm2])],
  ['Peak flow',R[K.flow_p99].toFixed(1)+' mm³/s'],['Part fan',pct(R[K.fan])]].concat(O?[['Speed factor',O.factors[li].toFixed(2)+'x']]:[])
  .map(([k,v])=>`<div>${k}</div><div>${v}</div>`).join('');
  const cv=$('map'),G=D.grid,{L,cr,cw,ch}=r1;

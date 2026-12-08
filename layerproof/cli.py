@@ -35,7 +35,7 @@ def display_name(src, a=None) -> str:
     """A name people recognise. Slicers that set SLIC3R_PP_OUTPUT_NAME give the real file
     name; otherwise a slicer temp file is named from what it prints."""
     out = os.environ.get("SLIC3R_PP_OUTPUT_NAME", "")
-    if out:
+    if out and not is_slicer_temp(out):     # Bambu Studio sets it to the temp name itself
         base = os.path.basename(out)
         for ext in (".gcode.3mf", ".3mf", ".gcode"):
             if base.lower().endswith(ext):

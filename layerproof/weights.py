@@ -52,7 +52,8 @@ class Weights:
     bed_zone_layers: int = 3          # POLICY   first layers sit on the heated bed; weak-bond notes skip them
                                       #          unless the bond is below cold_high_bond
     support_gap_mm: float = 0.6       # INFERRED support top Z distance a part layer may sit above support
-    float_mm2: float = 2.0            # POLICY   a layer counts as printing in mid-air above this area
+    float_mm2: float = 5.0            # POLICY   a layer counts as printing in mid-air above this area
+                                      #          (2.0 flagged gentle curved overhangs that print fine, 12/07/2026)
     float_high_mm2: float = 25.0      # POLICY   ...High severity when one layer floats this much
     float_merge_layers: int = 3       # POLICY   mid-air layers this close together form one finding
     support_heavy_frac: float = 0.15  # POLICY   "heavy supports" note when support is this share of grams

@@ -1,4 +1,4 @@
-# LayerProof 0.4.1
+# LayerProof 0.4.2
 
 Know your print will work before you hit print, without uploading anything.
 
