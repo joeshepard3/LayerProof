@@ -62,6 +62,56 @@ def open_window(url: str, width: int = 1180, height: int = 860, profile: str = "
     return None
 
 
+def windows_titled(title: str) -> set:
+    """Handles of visible top-level windows with exactly this title (Windows only)."""
+    if sys.platform != "win32":
+        return set()
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    found = set()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(h, _):
+        n = u.GetWindowTextLengthW(h)
+        if n and u.IsWindowVisible(h):
+            buf = ctypes.create_unicode_buffer(n + 1)
+            u.GetWindowTextW(h, buf, n + 1)
+            if buf.value == title:
+                found.add(int(h))
+        return True
+    u.EnumWindows(cb, 0)
+    return found
+
+
+def bring_to_front(h, stay_on_top: bool = False) -> bool:
+    """Put a window in front of the others.
+
+    A program running in the background may not take the foreground in Windows,
+    so its window opens behind the slicer.  Making it top-most puts it on top.
+    With stay_on_top it keeps that until it closes (the slicer brings itself
+    forward again after loading a preview); otherwise it becomes a normal window."""
+    if sys.platform != "win32" or not h:
+        return False
+    import ctypes
+    from ctypes import wintypes
+    u = ctypes.windll.user32
+    # HWND_TOPMOST is (HWND)-1: it must be passed pointer-sized, or 64-bit Windows rejects it
+    u.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                               ctypes.c_int, ctypes.c_int, wintypes.UINT]
+    u.SetWindowPos.restype = wintypes.BOOL
+    if not u.IsWindow(h):
+        return False
+    HWND_TOPMOST, HWND_NOTOPMOST = -1, -2
+    flags = 0x0001 | 0x0002 | 0x0040   # SWP_NOSIZE | SWP_NOMOVE | SWP_SHOWWINDOW
+    u.ShowWindow(h, 9)                  # SW_RESTORE
+    ok = bool(u.SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, flags))
+    if not stay_on_top:
+        u.SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+    u.SetForegroundWindow(h)
+    return ok
+
+
 # --------------------------------------------------------------------------- icon
 
 def icon_rgba(size: int = 256) -> np.ndarray:

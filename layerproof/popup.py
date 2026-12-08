@@ -44,10 +44,11 @@ button.primary{background:var(--accent);border-color:var(--accent);color:#fff}bu
 a{color:var(--accent);cursor:pointer}.links{margin-top:12px;text-align:center;font-size:13px}
 .spin{width:34px;height:34px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 0.9s linear infinite;margin:26px auto 12px}
 @keyframes s{to{transform:rotate(360deg)}}.center{text-align:center}.up{margin-top:12px;font-size:12px;color:var(--text2);text-align:center}
-.q{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:13px;cursor:pointer}
+.hint{border-color:var(--accent);font-size:13px}.q{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:13px;cursor:pointer}
 </style></head><body><div class="wrap">
 <div class="top"><img src="/icon.png" alt=""><div><div class="brand">Layer<span>Proof</span></div><div class="file" id="file"></div></div></div>
 <div id="view"><div class="card center"><div class="spin"></div><b>Checking your print</b><div class="muted" id="sub">Simulating heat and layer bonding, layer by layer.</div></div></div>
+<div class="card hint" id="hint" style="display:none"></div>
 <div class="up" id="note">Your slicer is waiting for this window. Closing it keeps the original file.</div>
 </div>
 <script>
@@ -56,9 +57,10 @@ const gcol=g=>({A:'var(--good)',B:'var(--good)',C:'var(--warn)',D:'var(--bad)',F
 const scol=s=>({high:'var(--bad)',medium:'var(--warn)',low:'var(--text2)'}[s]);
 const mins=s=>{s=Math.round(s/60);return s>=60?Math.floor(s/60)+' h '+(s%60)+' min':s+' min'};
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let shown=false;
+let shown=false,hinted=false;
 async function poll(){try{const r=await fetch('/status',{cache:'no-store'});const j=await r.json();
  $('file').textContent=(j.card&&j.card.name)||j.file||'';
+ if(j.hint&&!hinted){hinted=true;$('note').textContent='';$('hint').textContent=j.hint;$('hint').style.display='block'}
  if(j.phase==='working'){$('sub').textContent='Simulating heat and layer bonding, layer by layer. '+Math.round((Date.now()-t0)/1000)+' s';}
  else if(!shown){shown=true;render(j)}
  if(j.phase==='closed'){finish(j.closed_text);return}}catch(e){}
@@ -90,8 +92,9 @@ poll();
 
 
 class _State:
-    def __init__(self, src):
+    def __init__(self, src, hint=None):
         self.src = src
+        self.hint = hint
         from .cli import is_slicer_temp
         self.file = "Plate from your slicer" if is_slicer_temp(src) else os.path.basename(src)
         self.phase = "working"      # working -> ready | error -> closed
@@ -130,7 +133,7 @@ def _make_handler(st: _State):
                 st.last_poll = time.time()
                 with st.lock:
                     body = dict(phase=st.phase, file=st.file, card=st.card, error=st.error,
-                                closed_text=st.closed_text)
+                                closed_text=st.closed_text, hint=st.hint)
                 return self._send(200, json.dumps(body, default=str))
             return self._send(404, "{}")
 
@@ -166,7 +169,7 @@ def _decide(st: _State, choice: str, queue: bool = False):
                 st.closed_text = f"Could not replace the file ({exc}). The original is kept."
         else:
             choice = "keep"
-            st.closed_text = "Original file kept."
+            st.closed_text = "Done. Your slicer's file was not changed." if st.hint else "Original file kept."
         st.choice = choice
         if queue:
             st.closed_text += " " + _add_to_queue(st)
@@ -220,6 +223,27 @@ def _work(st: _State, mode, out_dir, aopts, analyze_only):
             st.phase = "error"
 
 
+def _keep_in_front(st: _State, before: set):
+    """Keep the watcher's window on top of the slicer until it closes.
+
+    It is started in the background, so Windows opens it behind the slicer, and the
+    slicer brings itself forward again after loading the preview.  The window can
+    also take a while to open while the analysis is using the processor."""
+    h = None
+    end = time.time() + WAIT_LIMIT_S
+    while time.time() < end and st.phase != "closed":
+        if h is None:
+            new = desktop.windows_titled("LayerProof") - before
+            if new:
+                h = max(new)
+                desktop.bring_to_front(h, stay_on_top=True)
+        if h is not None and st.phase in ("ready", "error"):
+            time.sleep(1.0)
+            print(f"watcher window raised: {desktop.bring_to_front(h, stay_on_top=True)}", flush=True)
+            return
+        time.sleep(0.5)
+
+
 def _center(w, h):
     try:
         import ctypes
@@ -230,9 +254,12 @@ def _center(w, h):
         return None
 
 
-def run_post(src, mode="balanced", out_dir=None, aopts=None, analyze_only=False) -> int:
-    """Show the after-slice window. Always returns 0 so the slicer never fails."""
-    st = _State(src)
+def run_post(src, mode="balanced", out_dir=None, aopts=None, analyze_only=False, hint=None) -> int:
+    """Show the after-slice window. Always returns 0 so the slicer never fails.
+
+    hint: set by the slice watcher, which checks a copy after the slicer has finished.
+    The window then shows the hint instead of "Your slicer is waiting"."""
+    st = _State(src, hint)
     try:
         httpd = ThreadingHTTPServer(("127.0.0.1", 0), _make_handler(st))
     except OSError:
@@ -242,7 +269,10 @@ def run_post(src, mode="balanced", out_dir=None, aopts=None, analyze_only=False)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     threading.Thread(target=_work, args=(st, mode, out_dir, aopts, analyze_only), daemon=True).start()
     w, h = 520, 640
+    before = desktop.windows_titled("LayerProof") if hint else set()
     proc = desktop.open_window(f"http://127.0.0.1:{port}/", w, h, profile="popup", position=_center(w, h))
+    if hint:   # started by the slice watcher in the background: the window would open behind the slicer
+        threading.Thread(target=_keep_in_front, args=(st, before), daemon=True).start()
     t_start = time.time()
     try:
         while not st.done.wait(0.5):

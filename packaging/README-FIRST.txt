@@ -1,4 +1,4 @@
-LayerProof 0.4.3 for Windows (64-bit)
+LayerProof 0.4.4 for Windows (64-bit)
 Check a 3D print before you print it. Everything runs on your computer; nothing is uploaded.
 Free and open source (GNU GPL v3, see LICENSE.txt). No accounts, no ads, no telemetry.
 
@@ -17,6 +17,11 @@ AUTOMATIC AFTER EVERY SLICE (Bambu Studio, OrcaSlicer, PrusaSlicer)
     with the hook already in it. Restart Bambu Studio and pick one of those presets.
     A project keeps the preset it was saved with: if no LayerProof window appears,
     check that the process preset name ends in "- LayerProof".
+  Slice watcher: install.ps1 also starts a small background check that runs with Windows.
+    If you slice a project whose preset has no hook (most MakerWorld downloads), LayerProof
+    still opens and checks the slice, and names the "- LayerProof" preset to switch to
+    for the optimized file. To turn it off, delete "LayerProof slice watcher" from
+    shell:startup and sign out, or run uninstall.ps1.
   Or by hand: Process > Others > Post-processing scripts (turn on Advanced mode first). Add:
     "%LOCALAPPDATA%\Programs\LayerProof\LayerProof.exe" post --open;
   install.ps1 prints this line with your full path filled in.

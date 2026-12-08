@@ -163,12 +163,14 @@ def main(argv=None):
     common(po)
     po.add_argument("--mode", default="balanced", choices=["balanced", "speed", "strength", "quality"])
     po.add_argument("--analyze-only", action="store_true")
+    po.add_argument("--hint", help=argparse.SUPPRESS)   # note shown in the window (slice watcher)
     po.add_argument("--no-popup", action="store_true",
                     help="no choice window: optimize in place silently (also LAYERPROOF_POPUP=0)")
     ap = sub.add_parser("app", help="start the local web app")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--browser", action="store_true", help="open in the default browser, not an app window")
     sub.add_parser("profiles", help="list built-in material and printer profiles")
+    sub.add_parser("watch", help="check every Bambu Studio slice, even without the hook (runs in the background)")
     bs = sub.add_parser("bambu-setup", help="add the LayerProof hook to a copy of every Bambu Studio process preset")
     bs.add_argument("--dry-run", action="store_true", help="list what would be added, change nothing")
     bs.add_argument("--exe", help="path to LayerProof.exe for the hook line")
@@ -185,6 +187,9 @@ def main(argv=None):
         print("Materials:", ", ".join(profiles.MATERIALS))
         print("Printers:", ", ".join(profiles.PRINTERS))
         return 0
+    if args.cmd == "watch":
+        from . import watcher
+        return watcher.run()
     if args.cmd == "bambu-setup":
         from . import slicer_setup
         slicer_setup.setup_bambu(args.bambu_dir, args.exe, args.dry_run)
@@ -200,7 +205,8 @@ def main(argv=None):
             os.makedirs(out_dir, exist_ok=True)
             if not args.no_popup and os.environ.get("LAYERPROOF_POPUP", "1") != "0":
                 from . import popup
-                return popup.run_post(args.file, args.mode, out_dir, _aopts(args), args.analyze_only)
+                return popup.run_post(args.file, args.mode, out_dir, _aopts(args), args.analyze_only,
+                                      hint=args.hint)
             a, *_ = run(args.file, not args.analyze_only, args.mode, out_dir, _aopts(args),
                         args.open, in_place=True)
     except Exception as exc:  # never break a slicer export

@@ -38,5 +38,7 @@ check("support grams counted", b.summary["support_g"] > 0.5, b.summary["support_
 check("support not marked unneeded", b.summary["support_unneeded"] is False)
 check("support type read", b.summary["support_type"] == "tree(auto)", b.summary["support_type"])
 
+import shutil
+shutil.rmtree(d, ignore_errors=True)
 print("all passed" if not fails else f"{fails} failed")
 sys.exit(1 if fails else 0)

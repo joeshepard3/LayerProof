@@ -19,6 +19,18 @@ foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetF
     $lnk.Save()
 }
 Write-Host "LayerProof installed to $dst"
+# Slice watcher: checks every Bambu Studio slice, even when a project's preset has no hook.
+# Starts with Windows (Startup folder shortcut) and now.
+$startup = [Environment]::GetFolderPath('Startup')
+$wl = $ws.CreateShortcut((Join-Path $startup 'LayerProof slice watcher.lnk'))
+$wl.TargetPath = $exe
+$wl.Arguments = 'watch'
+$wl.WorkingDirectory = $dst
+$wl.Description = 'LayerProof - check every Bambu Studio slice'
+$wl.IconLocation = "$exe,0"
+$wl.Save()
+Start-Process -FilePath $exe -ArgumentList 'watch' -WorkingDirectory $dst
+Write-Host "Slice watcher started (also starts when you sign in to Windows)."
 # Bambu Studio: add a "- LayerProof" copy of each process preset (existing presets are not changed)
 try { & (Join-Path $dst 'layerproof-cli.exe') bambu-setup --exe $exe } catch { Write-Host "Bambu Studio presets not added: $_" }
 Write-Host "Slicer post-processing line (Bambu Studio / OrcaSlicer: Others > Post-processing scripts):"

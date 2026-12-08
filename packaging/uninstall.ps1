@@ -6,4 +6,5 @@ if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
 foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('Desktop'))) {
     $l = Join-Path $dir 'LayerProof.lnk'; if (Test-Path $l) { Remove-Item $l }
 }
+$l = Join-Path ([Environment]::GetFolderPath('Startup')) 'LayerProof slice watcher.lnk'; if (Test-Path $l) { Remove-Item $l }
 Write-Host "LayerProof removed."
