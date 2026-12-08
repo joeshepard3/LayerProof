@@ -1,4 +1,4 @@
-LayerProof 0.4.2 for Windows (64-bit)
+LayerProof 0.4.3 for Windows (64-bit)
 Check a 3D print before you print it. Everything runs on your computer; nothing is uploaded.
 Free and open source (GNU GPL v3, see LICENSE.txt). No accounts, no ads, no telemetry.
 
@@ -13,7 +13,11 @@ USE
   Recent checks are listed on the home page with their score and grade.
 
 AUTOMATIC AFTER EVERY SLICE (Bambu Studio, OrcaSlicer, PrusaSlicer)
-  Process > Others > Post-processing scripts (turn on Advanced mode first). Add:
+  Bambu Studio: install.ps1 adds a copy of each process preset named "... - LayerProof"
+    with the hook already in it. Restart Bambu Studio and pick one of those presets.
+    A project keeps the preset it was saved with: if no LayerProof window appears,
+    check that the process preset name ends in "- LayerProof".
+  Or by hand: Process > Others > Post-processing scripts (turn on Advanced mode first). Add:
     "%LOCALAPPDATA%\Programs\LayerProof\LayerProof.exe" post --open;
   install.ps1 prints this line with your full path filled in.
   After each slice a small LayerProof window shows the score and what it found.

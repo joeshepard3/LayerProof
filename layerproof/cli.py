@@ -169,6 +169,10 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--browser", action="store_true", help="open in the default browser, not an app window")
     sub.add_parser("profiles", help="list built-in material and printer profiles")
+    bs = sub.add_parser("bambu-setup", help="add the LayerProof hook to a copy of every Bambu Studio process preset")
+    bs.add_argument("--dry-run", action="store_true", help="list what would be added, change nothing")
+    bs.add_argument("--exe", help="path to LayerProof.exe for the hook line")
+    bs.add_argument("--bambu-dir", help="Bambu Studio settings folder (default: BambuStudio under APPDATA)")
 
     args = p.parse_args(argv)
     if args.cmd is None:
@@ -180,6 +184,10 @@ def main(argv=None):
     if args.cmd == "profiles":
         print("Materials:", ", ".join(profiles.MATERIALS))
         print("Printers:", ", ".join(profiles.PRINTERS))
+        return 0
+    if args.cmd == "bambu-setup":
+        from . import slicer_setup
+        slicer_setup.setup_bambu(args.bambu_dir, args.exe, args.dry_run)
         return 0
     profiles.load_overrides(args.profiles)
     try:

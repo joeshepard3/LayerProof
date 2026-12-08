@@ -1,4 +1,4 @@
-# LayerProof 0.4.2
+# LayerProof 0.4.3
 
 Know your print will work before you hit print, without uploading anything.
 
@@ -52,7 +52,11 @@ python -m layerproof optimize "part.gcode" --mode balanced --open
 
 ## Automatic on every slice (post-processing)
 
-Bambu Studio, OrcaSlicer and PrusaSlicer can all run a script after slicing. In Bambu Studio:
+Bambu Studio, OrcaSlicer and PrusaSlicer can all run a script after slicing.
+
+**Bambu Studio, the easy way.** The Windows installer runs `layerproof-cli bambu-setup`. It adds a copy of every Bambu process preset for your printers, named "... - LayerProof", with the hook already in it. Your own presets are not changed. Restart Bambu Studio and pick a process preset ending in "- LayerProof". The hook lives in the process preset, and a project brings back the preset it was saved with, so check the preset name if LayerProof does not appear after a slice. Run `layerproof-cli bambu-setup --dry-run` to see what it would add.
+
+To add the hook by hand in Bambu Studio:
 
 1. Turn on Advanced mode in the Process panel.
 2. Open the Others tab and find Post-processing scripts.

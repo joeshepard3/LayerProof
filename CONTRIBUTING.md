@@ -38,6 +38,7 @@ python tests/test_queue.py
 ```
 ```powershell
 python tests/test_support.py
+python tests/test_slicer_setup.py
 ```
 
 - **Weights.** Every tunable number lives in `layerproof/weights.py` or `layerproof/profiles.py` with a tag: FACT (with its source), DERIVED (show the arithmetic), INFERRED (engineering judgment) or POLICY (a product choice). Don't add bare numbers in the code. `python tests/sensitivity.py samples out.md` shows how much a weight matters.

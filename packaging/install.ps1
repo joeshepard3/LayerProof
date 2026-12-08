@@ -19,6 +19,8 @@ foreach ($dir in @([Environment]::GetFolderPath('Programs'), [Environment]::GetF
     $lnk.Save()
 }
 Write-Host "LayerProof installed to $dst"
+# Bambu Studio: add a "- LayerProof" copy of each process preset (existing presets are not changed)
+try { & (Join-Path $dst 'layerproof-cli.exe') bambu-setup --exe $exe } catch { Write-Host "Bambu Studio presets not added: $_" }
 Write-Host "Slicer post-processing line (Bambu Studio / OrcaSlicer: Others > Post-processing scripts):"
 Write-Host "`"$exe`" post --open;"
 Write-Host "Command line: $(Join-Path $dst 'layerproof-cli.exe') --help"
