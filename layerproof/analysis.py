@@ -251,7 +251,8 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
         s.update(time_s=float(layer_time[li]), volume_mm3=float(layer_vol[li]),
                  flow_p99=float(np.percentile(fl, 99)) if len(fl) else 0.0,
                  flow_mean=float(layer_vol[li] / layer_ext_time[li]) if layer_ext_time[li] > 0 else 0.0,
-                 h=float(pg.layer_h[li]))
+                 h=float(pg.layer_h[li]),
+                 part=bool(pg.layer_part[li]) if li < len(pg.layer_part) else True)
         layers.append(s)
 
     # ---- totals -------------------------------------------------------------
@@ -267,8 +268,14 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
     slicer_t = gc.slicer_time_estimate_s(pg)
 
     # ---- thermal scoring ----------------------------------------------------
-    all_ti = np.concatenate([x[~np.isnan(x)] for x in th.layer_ti if len(x)]) if nl else np.zeros(0)
-    all_bond = np.concatenate([x[~np.isnan(x)] for x in th.layer_bond if len(x)]) if nl else np.zeros(0)
+    # Support-only and prime-tower-only layers are left out: support is meant to
+    # bond weakly, and those layers are not the part (independent support layer
+    # height puts many of them between part layers).
+    keep = [li for li in range(nl) if layers[li]["part"]] or list(range(nl))
+    all_ti = np.concatenate([th.layer_ti[li][~np.isnan(th.layer_ti[li])] for li in keep
+                             if len(th.layer_ti[li])] or [np.zeros(0)]) if nl else np.zeros(0)
+    all_bond = np.concatenate([th.layer_bond[li][~np.isnan(th.layer_bond[li])] for li in keep
+                               if len(th.layer_bond[li])] or [np.zeros(0)]) if nl else np.zeros(0)
     if len(all_ti):
         thermal_score = float(100.0 * np.mean(1.0 - np.abs(all_ti)))
         cold_pct = float(100.0 * np.mean(all_ti < -W.ti_flag))
@@ -280,7 +287,7 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
     # Layers on the heated bed read cold in the model more often than they print
     # weak; skip them unless the bond is clearly poor (W.bed_zone_layers).
     for s in layers[max(1, W.bed_zone_layers):]:
-        if "bond_p05" in s and s["n"] > 20:
+        if "bond_p05" in s and s["n"] > 20 and s["part"]:
             if weakest is None or s["bond_mean"] < weakest["bond_mean"]:
                 weakest = s
 
@@ -301,7 +308,7 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
     has_brim = brim not in ("", "no_brim", "none") or any(
         (pg.feature == gc.FEATURE_ID["Skirt/Brim"]) & (pg.layer == 0) & (pg.e > 0))
     chamber_gap = max(mat.tg - ts.chamber_c, 0.0) / max(mat.tg - 25.0, 1.0)
-    lower = [s for s in layers[1:] if s["z"] <= 5.0 and "cold_frac" in s]
+    lower = [s for s in layers[1:] if s["z"] <= 5.0 and "cold_frac" in s and s["part"]]
     cold_low = float(np.mean([s["cold_frac"] for s in lower])) if lower else 0.0
     warp = mat.shrink * (diag / W.warp_ref_diag_mm) * (W.warp_base + W.warp_chamber * chamber_gap) * (1.0 + cold_low)
     warp *= W.warp_brim if has_brim else 1.0
@@ -314,7 +321,8 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
         issues.append(dict(severity=sev, category=cat, title=title, detail=detail, fix=fix,
                            layers=layer_list or []))
 
-    hot_layers = [s["layer"] for s in layers if s.get("hot_frac", 0) > W.hot_layer_frac and s["n"] > W.min_cells]
+    hot_layers = [s["layer"] for s in layers if s.get("hot_frac", 0) > W.hot_layer_frac and s["n"] > W.min_cells
+                  and s["part"]]
     for a, b in _ranges(hot_layers):
         seg = layers[a:b + 1]
         worst = max(seg, key=lambda s: s.get("til_p95", 0))
@@ -330,7 +338,7 @@ def analyze(path: str, opts: Options | None = None, pg=None, feed_override=None)
             f"'Slow printing down for better layer cooling'), print a second copy or a cooling tower "
             f"alongside, or let LayerProof Optimize slow just these layers.", list(range(a, b + 1)))
     cold_layers = [s["layer"] for s in layers if s.get("cold_frac", 0) > W.cold_layer_frac and s["n"] > W.min_cells
-                   and (s["layer"] >= W.bed_zone_layers or s.get("bond_mean", 1) < W.cold_high_bond)]
+                   and s["part"] and (s["layer"] >= W.bed_zone_layers or s.get("bond_mean", 1) < W.cold_high_bond)]
     for a, b in _ranges(cold_layers):
         seg = layers[a:b + 1]
         worst = min(seg, key=lambda s: s.get("bond_mean", 1))

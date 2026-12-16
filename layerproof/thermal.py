@@ -88,8 +88,9 @@ class BondModel:
         tc = t_il_c + W.contact_mix * (self.t_dep - t_il_c)                      # contact temperature, C
         tinf = t_il_c
         T = tinf[:, None] + (tc - tinf)[:, None] * np.exp(-self.tt[None, :] / tau_s[:, None]) + K0
-        rate = np.where(T > self.tg_k,
-                        np.exp(-self.ea / R_GAS * (1.0 / T - 1.0 / self.tref_k)) / t_ref, 0.0)
+        rate = np.zeros_like(T)
+        hot = T > self.tg_k               # below Tg nothing heals: skip the exp there
+        rate[hot] = np.exp(-self.ea / R_GAS * (1.0 / T[hot] - 1.0 / self.tref_k)) / t_ref
         dt = np.diff(self.tt)
         return np.sum(0.5 * (rate[:, 1:] + rate[:, :-1]) * dt[None, :], axis=1)
 
@@ -412,11 +413,12 @@ def simulate(pg, seg_t0, seg_dt, mat, printer, ts: ThermalSettings, rate_scale=1
             st_.update(float_x=float(gx0 + (np.mean(fc % nx) + 0.5) * cell),
                        float_y=float(gy0 + (np.mean(fc // nx) + 0.5) * cell))
         if len(v):
-            st_.update(ti_med=float(np.median(v)), ti_p05=float(np.percentile(v, 5)),
-                       ti_p95=float(np.percentile(v, 95)),
+            # one percentile call per array (the 50th equals np.median)
+            vp = np.percentile(v, [5, 50, 95])
+            tp = np.percentile(tv, [5, 50, 95])
+            st_.update(ti_med=float(vp[1]), ti_p05=float(vp[0]), ti_p95=float(vp[2]),
                        cold_frac=float(np.mean(v < -W.ti_flag)), hot_frac=float(np.mean(v > W.ti_flag)),
-                       til_med=float(np.median(tv)), til_p95=float(np.percentile(tv, 95)),
-                       til_p05=float(np.percentile(tv, 5)),
+                       til_med=float(tp[1]), til_p95=float(tp[2]), til_p05=float(tp[0]),
                        bond_mean=float(np.mean(bv)), bond_p05=float(np.percentile(bv, 5)))
         stats.append(st_)
 

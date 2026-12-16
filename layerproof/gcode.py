@@ -99,6 +99,8 @@ class ParsedGcode:
     pause: np.ndarray = None        # per segment: seconds of standstill just before it
     changes: list = field(default_factory=list)   # one dict per filament change
     first_tool: int = 0
+    layer_h_slicer: list = field(default_factory=list)   # per layer: height as the slicer wrote it
+    layer_part: list = field(default_factory=list)       # per layer: True when it prints part features
 
     @property
     def n_layers(self) -> int:
@@ -493,17 +495,73 @@ def parse(path: str, arc_seg_mm: float = 1.0) -> ParsedGcode:
         raise ValueError("No printable moves found. Is this a sliced G-code file?")
 
     arr = lambda v, dt=np.float64: np.asarray(v, dtype=dt)
+    layer_h = [h if (h and h > 0) else 0.2 for h in layer_h]
+    layer_h_slicer = list(layer_h)
+    layer_part = part_layers(len(layer_z), arr(L, np.int32), arr(FT, np.int16), arr(E),
+                             np.hypot(arr(X1) - arr(X0), arr(Y1) - arr(Y0)))
+    layer_h = part_layer_heights(layer_z, layer_h, layer_part)
     pg = ParsedGcode(
         x0=arr(X0), y0=arr(Y0), x1=arr(X1), y1=arr(Y1), z=arr(Z), e=arr(E), f=arr(F),
         accel=arr(A), layer=arr(L, np.int32), feature=arr(FT, np.int16), fan=arr(FN),
         aux=arr(AX), line=arr(LN, np.int64), dz=arr(DZ),
-        layer_z=layer_z, layer_h=[h if (h and h > 0) else 0.2 for h in layer_h],
+        layer_z=layer_z, layer_h=layer_h, layer_h_slicer=layer_h_slicer, layer_part=layer_part.tolist(),
         layer_first_line=layer_first, dwell_s=dwell, lines=lines, header=header,
         config=config, flavor=flavor, body_start=body_start, body_end=body_end,
         tool_changes=tool_changes, tool=arr(TL, np.int16), pause=arr(PS), changes=changes,
         first_tool=first_tool,
     )
     return pg
+
+
+# Features that make up the part itself. Support, brim, prime tower, ironing and
+# tool-change moves are left out: they do not set how thick a part layer is.
+PART_FEATURES = frozenset(FEATURE_ID[n] for n in (
+    "Outer wall", "Inner wall", "Sparse infill", "Internal solid infill", "Top surface",
+    "Bottom surface", "Bridge", "Overhang wall", "Gap infill"))
+
+
+def part_layers(n, seg_layer, seg_feature, seg_e, seg_len=None):
+    """Per layer: True when the layer prints part features (walls, infill, surfaces).
+
+    Only moves that travel in XY count: a bare unretract (G1 E.4) carries the
+    last feature name and is not part. Support-only and prime-tower-only layers
+    come out False.
+    """
+    has_part = np.zeros(n, bool)
+    if n == 0 or len(seg_layer) == 0:
+        return has_part
+    pf = np.zeros(max(FEATURE_ID.values()) + 1, bool)
+    pf[list(PART_FEATURES)] = True
+    ok = (seg_e > 0) & pf[seg_feature] & (seg_layer >= 0) & (seg_layer < n)
+    if seg_len is not None:
+        ok &= seg_len > 1e-3
+    has_part[seg_layer[ok]] = True
+    return has_part
+
+
+def part_layer_heights(layer_z, layer_h, has_part):
+    """Height of each layer as the part sees it.
+
+    With independent support layer height (Bambu, Orca) the slicer inserts
+    support-only layers between part layers, and the next part layer's
+    LAYER_HEIGHT is only the gap to that support layer (Bambu wrote 0.12 mm for
+    a 0.2 mm part layer, plate checked 12/16/2026). The part is still 0.2 mm
+    thick there, so a layer that prints part features takes its height from the
+    last layer that also printed part features. Support-only layers keep the
+    slicer's value. Files without inserted layers come out unchanged.
+    """
+    out = list(layer_h)
+    prev = None
+    for li in range(len(layer_z)):
+        if not has_part[li]:
+            continue
+        if prev is not None:
+            gap = layer_z[li] - layer_z[prev]
+            # Only ever raise the slicer's height, and only within a sane range.
+            if out[li] < gap <= W.part_layer_max_mm:
+                out[li] = gap
+        prev = li
+    return out
 
 
 def slicer_time_estimate_s(pg: ParsedGcode) -> float | None:

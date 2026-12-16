@@ -79,13 +79,26 @@ def optimize(a: an.Analysis, opts: OptimizeOptions | None = None, aopts: an.Opti
     up_step = {"speed": W.up_step_speed, "balanced": W.up_step_balanced,
                "strength": W.up_step_strength, "quality": 1.0}[opts.mode]
 
+    # Which layer shows how layer li cooled: the next layer that prints the part.
+    # Support-only layers (independent support layer height) sit in between and
+    # carry only support, so they neither steer a part layer nor get steered.
+    part = [bool(x) for x in pg.layer_part] if len(pg.layer_part) == nl else [True] * nl
+    follow = [None] * nl
+    nxt_part = None
+    for li in range(nl - 1, -1, -1):
+        follow[li] = nxt_part if part[li] else None
+        if part[li]:
+            nxt_part = li
+
     cur = a
     history = []
     for it in range(opts.iterations):
         L = cur.layers
         new = factors.copy()
         for li in range(nl - 1):
-            nxt = L[li + 1]           # layer li+1 measures how layer li cooled
+            if follow[li] is None:
+                continue
+            nxt = L[follow[li]]       # the next part layer measures how layer li cooled
             if nxt.get("n", 0) == 0 or "ti_med" not in nxt:
                 continue
             hot = nxt.get("hot_frac", 0.0)
@@ -112,7 +125,9 @@ def optimize(a: an.Analysis, opts: OptimizeOptions | None = None, aopts: an.Opti
     if cur is not a:
         changed = False
         for li in range(nl - 1):
-            b, c = base_layers[li + 1], cur.layers[li + 1]
+            if follow[li] is None:
+                continue
+            b, c = base_layers[follow[li]], cur.layers[follow[li]]
             if "ti_med" not in b or "ti_med" not in c:
                 continue
             worse_hot = c.get("hot_frac", 0) > b.get("hot_frac", 0) + W.revert_tolerance
